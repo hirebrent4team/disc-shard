@@ -33,6 +33,7 @@ pub fn summarize(records: &[Record], field: &str) -> Summary {
     }
 
     let numbers: Vec<f64> = present.iter().filter_map(|v| v.as_f64()).collect();
+    // only numeric if every value parsed, not just some
     let numeric = if !present.is_empty() && numbers.len() == present.len() {
         let min = numbers.iter().cloned().fold(f64::INFINITY, f64::min);
         let max = numbers.iter().cloned().fold(f64::NEG_INFINITY, f64::max);

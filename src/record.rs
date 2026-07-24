@@ -8,7 +8,7 @@ pub type Record = Map<String, Value>;
 /// through JSON and back to CSV doesn't turn missing data into "null".
 fn infer_value(raw: &str) -> Value {
     if raw.is_empty() {
-        return Value::Null;
+        return Value::Null; // empty cell, not "empty string"
     }
     if let Ok(i) = raw.parse::<i64>() {
         return Value::from(i);

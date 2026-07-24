@@ -22,6 +22,7 @@ pub struct Condition {
 /// Parses a filter expression like "age>=30" or "status=active". Operators
 /// are checked longest-first so ">=" isn't misread as ">" followed by "=".
 pub fn parse_condition(expr: &str) -> Result<Condition, String> {
+    // order matters here
     const OPS: &[(&str, Op)] = &[
         (">=", Op::Ge),
         ("<=", Op::Le),
@@ -59,6 +60,7 @@ pub fn parse_condition(expr: &str) -> Result<Condition, String> {
 }
 
 fn compare(value: &Value, op: &Op, target: &str) -> bool {
+    // numeric compare if both sides parse, else string fallback
     if let (Some(a), Ok(b)) = (value.as_f64(), target.parse::<f64>()) {
         return match op {
             Op::Eq => a == b,
