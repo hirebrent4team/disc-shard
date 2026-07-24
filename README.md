@@ -50,3 +50,13 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt -- --check
 ```
+
+Every module has its own tests, including the file I/O boundary
+(open_input/open_output against real temp files, not just the pure
+functions) and CLI argument parsing (clap's try_parse_from, asserting
+on the parsed values, not just that parsing didn't panic). Tests are
+written to be falsifiable, not tautological: the CSV type-inference
+tests assert exact values ("30" becomes the integer 30, not the string
+"30"), the filter tests assert exact record counts after filtering,
+and the conversion tests round-trip real files through csv2json and
+back and check the data survived intact.
