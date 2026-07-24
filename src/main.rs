@@ -116,3 +116,78 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn select_defaults_to_csv_format() {
+        let cli = Cli::try_parse_from(["discshard", "select", "-f", "a,b"]).unwrap();
+        match cli.command {
+            Command::Select { format, fields, .. } => {
+                assert!(matches!(format, Format::Csv));
+                assert_eq!(fields, vec!["a", "b"]);
+            }
+            _ => panic!("expected Select"),
+        }
+    }
+
+    #[test]
+    fn select_format_flag_overrides_the_default() {
+        let cli = Cli::try_parse_from(["discshard", "select", "-f", "a", "-F", "json"]).unwrap();
+        match cli.command {
+            Command::Select { format, .. } => assert!(matches!(format, Format::Json)),
+            _ => panic!("expected Select"),
+        }
+    }
+
+    #[test]
+    fn filter_requires_a_where_expression() {
+        let result = Cli::try_parse_from(["discshard", "filter"]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn filter_parses_the_where_expression() {
+        let cli = Cli::try_parse_from(["discshard", "filter", "--where", "age>=30"]).unwrap();
+        match cli.command {
+            Command::Filter { expr, .. } => assert_eq!(expr, "age>=30"),
+            _ => panic!("expected Filter"),
+        }
+    }
+
+    #[test]
+    fn stats_requires_a_field_argument() {
+        let result = Cli::try_parse_from(["discshard", "stats"]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn csv2json_accepts_optional_input_and_output() {
+        let cli = Cli::try_parse_from(["discshard", "csv2json"]).unwrap();
+        match cli.command {
+            Command::Csv2json { input, output } => {
+                assert!(input.is_none());
+                assert!(output.is_none());
+            }
+            _ => panic!("expected Csv2json"),
+        }
+
+        let cli =
+            Cli::try_parse_from(["discshard", "csv2json", "in.csv", "-o", "out.json"]).unwrap();
+        match cli.command {
+            Command::Csv2json { input, output } => {
+                assert_eq!(input.unwrap().to_str().unwrap(), "in.csv");
+                assert_eq!(output.unwrap().to_str().unwrap(), "out.json");
+            }
+            _ => panic!("expected Csv2json"),
+        }
+    }
+
+    #[test]
+    fn an_unknown_subcommand_is_rejected() {
+        let result = Cli::try_parse_from(["discshard", "not-a-real-command"]);
+        assert!(result.is_err());
+    }
+}
