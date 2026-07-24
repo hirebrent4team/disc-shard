@@ -51,3 +51,100 @@ pub fn write_records(format: Format, writer: Box<dyn Write>, records: &[Record])
         Format::Json => crate::record::write_json(writer, records),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn open_input_none_would_read_stdin() {
+        // can't easily feed stdin in a unit test, but this at least
+        // confirms the None branch doesn't error before ever reading.
+        let result = open_input(&None);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn open_input_reads_the_given_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.csv");
+        std::fs::write(&path, "a,b\n1,2\n").unwrap();
+
+        let mut reader = open_input(&Some(path)).unwrap();
+        let mut contents = String::new();
+        reader.read_to_string(&mut contents).unwrap();
+        assert_eq!(contents, "a,b\n1,2\n");
+    }
+
+    #[test]
+    fn open_input_missing_file_gives_a_message_naming_the_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("does-not-exist.csv");
+
+        let result = open_input(&Some(path.clone()));
+        let Err(err) = result else {
+            panic!("expected an error opening a missing file");
+        };
+        assert!(err.to_string().contains(&path.display().to_string()));
+    }
+
+    #[test]
+    fn open_output_writes_to_the_given_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.csv");
+
+        {
+            let mut writer = open_output(&Some(path.clone())).unwrap();
+            writer.write_all(b"hello").unwrap();
+        }
+
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(contents, "hello");
+    }
+
+    #[test]
+    fn read_write_records_round_trip_through_both_formats() {
+        let mut r = Record::new();
+        r.insert(
+            "name".to_string(),
+            serde_json::Value::String("alice".to_string()),
+        );
+        let records = vec![r];
+        let dir = tempfile::tempdir().unwrap();
+
+        let csv_path = dir.path().join("out.csv");
+        write_records(
+            Format::Csv,
+            Box::new(File::create(&csv_path).unwrap()),
+            &records,
+        )
+        .unwrap();
+        let read_back = read_records(
+            Format::Csv,
+            Box::new(BufReader::new(File::open(&csv_path).unwrap())),
+        )
+        .unwrap();
+        assert_eq!(
+            read_back[0]["name"],
+            serde_json::Value::String("alice".to_string())
+        );
+
+        let json_path = dir.path().join("out.json");
+        write_records(
+            Format::Json,
+            Box::new(File::create(&json_path).unwrap()),
+            &records,
+        )
+        .unwrap();
+        let read_back = read_records(
+            Format::Json,
+            Box::new(BufReader::new(File::open(&json_path).unwrap())),
+        )
+        .unwrap();
+        assert_eq!(
+            read_back[0]["name"],
+            serde_json::Value::String("alice".to_string())
+        );
+    }
+}
