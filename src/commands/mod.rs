@@ -17,13 +17,29 @@ pub enum Format {
     Json,
 }
 
-pub fn open_input(path: &Option<PathBuf>) -> Result<Box<dyn BufRead>> {
+/// Where input comes from, decided before anything is opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InputSource {
+    Stdin,
+    File(PathBuf),
+}
+
+/// Pure choice of source, so the branch is testable without touching stdin.
+pub fn input_source(path: &Option<PathBuf>) -> InputSource {
     match path {
-        Some(p) => {
-            let file = File::open(p).with_context(|| format!("failed to open {}", p.display()))?;
+        // An explicit path always wins.
+        Some(p) => InputSource::File(p.clone()),
+        None => InputSource::Stdin,
+    }
+}
+
+pub fn open_input(path: &Option<PathBuf>) -> Result<Box<dyn BufRead>> {
+    match input_source(path) {
+        InputSource::File(p) => {
+            let file = File::open(&p).with_context(|| format!("failed to open {}", p.display()))?;
             Ok(Box::new(BufReader::new(file)))
         }
-        None => Ok(Box::new(BufReader::new(io::stdin()))),
+        InputSource::Stdin => Ok(Box::new(BufReader::new(io::stdin()))),
     }
 }
 
@@ -58,11 +74,14 @@ mod tests {
     use std::io::Read;
 
     #[test]
-    fn open_input_none_would_read_stdin() {
-        // can't easily feed stdin in a unit test, but this at least
-        // confirms the None branch doesn't error before ever reading.
-        let result = open_input(&None);
-        assert!(result.is_ok());
+    fn no_path_selects_stdin() {
+        assert_eq!(input_source(&None), InputSource::Stdin);
+    }
+
+    #[test]
+    fn a_path_selects_that_file_and_keeps_it_intact() {
+        let path = PathBuf::from("some/where/in.csv");
+        assert_eq!(input_source(&Some(path.clone())), InputSource::File(path));
     }
 
     #[test]

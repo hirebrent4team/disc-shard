@@ -1,0 +1,83 @@
+name: sanitization
+
+# Server-side half of the publish guardrails.
+#
+# The local pre-push hook covers pushes from the one workstation it is
+# installed on. This covers everything else: a push from another machine, a
+# fresh clone before setup, an edit made in the web UI, a pull request from
+# anyone, and any change made through the API. Those never run a git hook.
+#
+# The pattern set is NOT in this file. It arrives from a repository secret,
+# because the list is itself a map of internal identifiers. This workflow and
+# the scanner it calls contain no patterns and no internal terms.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sanitization:
+    runs-on: ubuntu-latest
+    steps:
+      # fetch-depth 0 is load bearing: the scan walks every commit, and a
+      # shallow clone would report clean while history stayed unexamined.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      # Fail closed before anything else. A missing secret must never let the
+      # job skip the scan and report success.
+      - name: check the pattern secret is present
+        env:
+          PATTERNS_B64: ${{ secrets.SANITIZATION_PATTERNS }}
+        run: |
+          if [ -z "${PATTERNS_B64}" ]; then
+            echo "FAIL: SANITIZATION_PATTERNS secret is not set."
+            echo "Refusing to run an unscanned build. This is fail-closed by design."
+            exit 1
+          fi
+          echo "secret present"
+
+      - name: decode the pattern set
+        env:
+          PATTERNS_B64: ${{ secrets.SANITIZATION_PATTERNS }}
+        run: |
+          umask 077
+          printf '%s' "${PATTERNS_B64}" | base64 -d > "${RUNNER_TEMP}/patterns.txt"
+          # Size only. Printing the contents would defeat the point of the secret.
+          echo "pattern file bytes: $(wc -c < "${RUNNER_TEMP}/patterns.txt")"
+
+      - name: scan working tree and full history
+        run: |
+          python3 .github/scripts/sanitize_scan.py \
+            --patterns "${RUNNER_TEMP}/patterns.txt"
+
+      # Remove the decoded patterns even when the scan fails.
+      - name: remove the decoded pattern set
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/patterns.txt"
+
+      - name: assert no non-ASCII bytes in any tracked file
+        run: |
+          if git ls-files -z | xargs -0 -r env LC_ALL=C grep -nP '[^\x09\x0a\x20-\x7e]'; then
+            echo "FAIL: non-ASCII characters found above."
+            exit 1
+          fi
+          echo "ascii clean: $(git ls-files | wc -l) files inspected"
+
+      - name: assert no tracked key or certificate material
+        run: |
+          hits="$(git ls-files | grep -icE '\.(pem|key|p12|pfx|jks)$' || true)"
+          echo "key-like tracked files: ${hits}"
+          if [ "${hits}" -gt 0 ]; then
+            echo "FAIL: key or certificate material is tracked."
+            exit 1
+          fi
