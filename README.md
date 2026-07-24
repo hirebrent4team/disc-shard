@@ -60,3 +60,12 @@ tests assert exact values ("30" becomes the integer 30, not the string
 "30"), the filter tests assert exact record counts after filtering,
 and the conversion tests round-trip real files through csv2json and
 back and check the data survived intact.
+
+## Other projects in this portfolio
+
+- [ratelimit](https://github.com/hirebrent4team/ratelimit) - Go. Rate limiting middleware library, token bucket and sliding window.
+- [tinylink](https://github.com/hirebrent4team/tinylink) - Node/Express/SQLite. URL shortener REST API.
+- [tinylink-web](https://github.com/hirebrent4team/tinylink-web) - React/TypeScript/Vite. Admin UI for the tinylink API.
+- [k8s-terraform-demo](https://github.com/hirebrent4team/k8s-terraform-demo) - Terraform/Helm/Kubernetes. Terraform-managed Helm release, tested on an ephemeral cluster.
+- [customer-churn-ml](https://github.com/hirebrent4team/customer-churn-ml) - Python/scikit-learn. Churn prediction pipeline with a reproducible train and predict CLI.
+- [local-rag](https://github.com/hirebrent4team/local-rag) - Python. Retrieval-augmented generation pipeline that runs entirely offline.
